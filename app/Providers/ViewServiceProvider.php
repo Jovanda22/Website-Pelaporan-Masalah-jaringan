@@ -17,14 +17,14 @@ class ViewServiceProvider extends ServiceProvider
 
             if (Auth::check()) {
                 $notifications = Notification::query()
-                    ->where('user_id', Auth::id())
+                    ->where('id_users', Auth::user()->id_users)
                     ->where('is_read', false)
                     ->latest()
                     ->limit(10)
                     ->get();
 
                 $unreadCount = Notification::query()
-                    ->where('user_id', Auth::id())
+                    ->where('id_users', Auth::user()->id_users)
                     ->where('is_read', false)
                     ->count();
             }

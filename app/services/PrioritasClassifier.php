@@ -13,13 +13,13 @@ class PrioritasClassifier
         $path = 'ml/prioritas_nb_model.json';
 
         if (!Storage::disk('local')->exists($path)) {
-            throw new \RuntimeException("Model belum ada. Jalankan: php artisan ml:train-prioritas");
+            throw new \RuntimeException("Model belum ada. Jalankan: php artisan ml:train-prioritas --source=db");
         }
 
-        $json = Storage::disk('local')->get($path);
+        $json  = Storage::disk('local')->get($path);
         $model = json_decode($json, true);
 
-        if (!is_array($model) || empty($model['labels']) || empty($model['word_counts'])) {
+        if (!is_array($model) || empty($model['labels']) || empty($model['class_term_prob']) || empty($model['tfidf']['idf'])) {
             throw new \RuntimeException("Model rusak / format tidak valid: {$path}");
         }
 
@@ -28,13 +28,13 @@ class PrioritasClassifier
 
     public function predict(string $text): array
     {
-        $labels = $this->model['labels'];
-        $alpha  = (float)($this->model['alpha'] ?? 1.0);
-        $vocabSize = (int)($this->model['vocab_size'] ?? 0);
+        $labels   = $this->model['labels'];
+        $priors   = $this->model['class_priors'] ?? [];
+        $termProb = $this->model['class_term_prob'] ?? [];
+        $idf      = $this->model['tfidf']['idf'] ?? [];
 
         $tokens = $this->tokenize($text);
         if (empty($tokens)) {
-            // fallback kalau teks kosong / cuma stopword
             return [
                 'label' => null,
                 'score' => null,
@@ -43,42 +43,66 @@ class PrioritasClassifier
             ];
         }
 
-        // hitung log-prob untuk tiap kelas
-        $logScores = [];
-        foreach ($labels as $label) {
-            $prior = (float)($this->model['class_priors'][$label] ?? 1e-9);
-            $logp  = log($prior);
-
-            $totalWords = (int)($this->model['class_total_words'][$label] ?? 0);
-            $wordCounts = $this->model['word_counts'][$label] ?? [];
-
-            foreach ($tokens as $w) {
-                $countW = (int)($wordCounts[$w] ?? 0);
-                $probW  = ($countW + $alpha) / max(1, ($totalWords + $alpha * max(1, $vocabSize)));
-                $logp  += log($probW);
-            }
-
-            $logScores[$label] = $logp;
+        // TF dokumen
+        $tf = [];
+        foreach ($tokens as $t) {
+            $tf[$t] = ($tf[$t] ?? 0) + 1;
         }
 
-        // ubah ke probabilitas (softmax)
+        // TF-IDF dokumen sesuai skripsi: tf * idf, idf = log(D/df)
+        // (Term yang tidak ada di idf/vocab model di-skip)
+        $tfidf = [];
+        foreach ($tf as $term => $count) {
+            if (!isset($idf[$term])) continue;
+            $w = (float)$count * (float)$idf[$term];
+            if ($w != 0.0) $tfidf[$term] = $w;
+        }
+
+        if (empty($tfidf)) {
+            return [
+                'label' => null,
+                'score' => null,
+                'probs' => [],
+                'model_version' => $this->model['model_version'] ?? null,
+            ];
+        }
+
+        // Skor NB:
+        // log P(C) + sum( tfidf(t,d) * log P(t|C) )
+        $logScores = [];
+        foreach ($labels as $c) {
+            $prior = (float)($priors[$c] ?? 1e-9);
+            $logp  = log(max(1e-12, $prior));
+
+            $ptable = $termProb[$c] ?? [];
+
+            foreach ($tfidf as $term => $w) {
+                $p = (float)($ptable[$term] ?? 1e-12);
+                $logp += $w * log(max(1e-12, $p));
+            }
+
+            $logScores[$c] = $logp;
+        }
+
+        // Softmax -> probabilitas
         $maxLog = max($logScores);
         $expScores = [];
         $sum = 0.0;
-        foreach ($logScores as $label => $ls) {
+
+        foreach ($logScores as $c => $ls) {
             $exp = exp($ls - $maxLog);
-            $expScores[$label] = $exp;
+            $expScores[$c] = $exp;
             $sum += $exp;
         }
 
         $probs = [];
-        foreach ($expScores as $label => $exp) {
-            $probs[$label] = $sum > 0 ? $exp / $sum : 0;
+        foreach ($expScores as $c => $exp) {
+            $probs[$c] = ($sum > 0) ? ($exp / $sum) : 0.0;
         }
 
         arsort($probs);
         $bestLabel = array_key_first($probs);
-        $bestScore = $probs[$bestLabel] ?? 0;
+        $bestScore = $probs[$bestLabel] ?? 0.0;
 
         return [
             'label' => $bestLabel,
@@ -108,7 +132,7 @@ class PrioritasClassifier
         $out = [];
         foreach ($words as $w) {
             $w = trim($w);
-            if ($w === '' || strlen($w) < 2) continue;
+            if ($w === '' || mb_strlen($w, 'UTF-8') < 2) continue;
             if (isset($stop[$w])) continue;
             $out[] = $w;
         }

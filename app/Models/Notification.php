@@ -10,10 +10,14 @@ class Notification extends Model
     use HasFactory;
 
     protected $table = 'notifications';
+    protected $primaryKey = 'id_notifications';
+
+    public $incrementing = true;
+    protected $keyType = 'int';
 
     protected $fillable = [
-        'user_id',
-        'laporan_id',
+        'id_users',
+        'id_laporans',
         'pesan',
         'is_read',
     ];
@@ -24,11 +28,11 @@ class Notification extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'id_users', 'id_users');
     }
 
     public function laporan()
     {
-        return $this->belongsTo(Laporan::class);
+        return $this->belongsTo(Laporan::class, 'id_laporans', 'id_laporans');
     }
 }

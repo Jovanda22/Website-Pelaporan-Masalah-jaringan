@@ -22,14 +22,15 @@ class DashboardController extends Controller
 
     public function user()
     {
-        $userId = Auth::id();
+        // ✅ Auth::id() tidak aman kalau PK bukan "id"
+        $userId = Auth::user()->id_users;
 
         $stats = [
-            'total'      => Laporan::where('user_id', $userId)->count(),
-            'dilaporkan' => Laporan::where('user_id', $userId)->where('status', 'Dilaporkan')->count(),
-            'diproses'   => Laporan::where('user_id', $userId)->where('status', 'Diproses')->count(),
-            'selesai'    => Laporan::where('user_id', $userId)->where('status', 'Selesai')->count(),
-            'dibatalkan' => Laporan::where('user_id', $userId)->where('status', 'Dibatalkan')->count(),
+            'total'      => Laporan::where('id_users', $userId)->count(),
+            'dilaporkan' => Laporan::where('id_users', $userId)->where('status', 'Dilaporkan')->count(),
+            'diproses'   => Laporan::where('id_users', $userId)->where('status', 'Diproses')->count(),
+            'selesai'    => Laporan::where('id_users', $userId)->where('status', 'Selesai')->count(),
+            'dibatalkan' => Laporan::where('id_users', $userId)->where('status', 'Dibatalkan')->count(),
         ];
 
         return view('dashboard.user', compact('stats'));

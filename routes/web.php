@@ -55,11 +55,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsReadAndRedirect'])
         ->name('notifications.read');
 
-    /*
-    |--------------------------------------------------------------------------
-    | Laporan (User)
-    |--------------------------------------------------------------------------
-    */
+    // Laporan (User)
     Route::patch('/laporan/{laporan}/batalkan', [LaporanController::class, 'batalkan'])
         ->name('laporan.batalkan');
 
@@ -76,25 +72,17 @@ Route::middleware(['auth', 'role:admin'])
     ->as('admin.')
     ->group(function () {
 
-        /*
-        |--------------------------------------------------------------------------
-        | Kelola Laporan (DISATUKAN dengan halaman data + filter + PDF)
-        |--------------------------------------------------------------------------
-        | /admin/laporan          -> AdminController@data
-        | /admin/laporan/pdf      -> AdminController@exportPdf
-        | /admin/laporan/{id}/status -> AdminController@updateStatus
-        */
+        // Kelola Laporan
         Route::get('/laporan', [AdminController::class, 'data'])->name('laporan');
         Route::get('/laporan/pdf', [AdminController::class, 'exportPdf'])->name('laporan.pdf');
+        Route::patch('/laporan/{id}/status', [AdminController::class, 'updateStatus'])->name('laporan.updateStatus');
 
-        Route::patch('/laporan/{id}/status', [AdminController::class, 'updateStatus'])
-            ->name('laporan.updateStatus');
+        // Training
+        Route::get('/training', [AdminController::class, 'training'])->name('training');
+        Route::post('/training/upload', [AdminController::class, 'trainingUpload'])->name('training.upload');
+        Route::post('/training/train', [AdminController::class, 'trainingTrain'])->name('training.train');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Manajemen User
-        |--------------------------------------------------------------------------
-        */
+        // Manajemen User
         Route::get('/users', [AdminController::class, 'users'])->name('users');
         Route::get('/users/create', [AdminController::class, 'createUser'])->name('users.create');
         Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');

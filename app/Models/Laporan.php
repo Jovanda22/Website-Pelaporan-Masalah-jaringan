@@ -10,40 +10,50 @@ class Laporan extends Model
     use HasFactory;
 
     protected $table = 'laporans';
+    protected $primaryKey = 'id_laporans';
+
+    public $incrementing = true;
+    protected $keyType = 'int';
+
+    // supaya route model binding pakai id_laporans
+    public function getRouteKeyName()
+    {
+        return 'id_laporans';
+    }
 
     protected $fillable = [
-        'user_id',
+        'id_users',
         'keterangan',
         'lampiran',
         'status',
 
-        // hasil klasifikasi prioritas
         'prioritas_prediksi',
+        'prioritas_prediksi_kode',
         'prioritas_final',
-        'score_prediksi',
-        'is_verified',
-        'model_version',
-        'predicted_at',
+        'prioritas_final_kode',
 
-        // tindak lanjut
+        'is_verified',
         'resolved_at',
         'keterangan_update',
+
+        // kalau kolom ini tidak ada di db kamu, hapus dari fillable
+        // 'score_prediksi',
+        // 'model_version',
+        // 'predicted_at',
     ];
 
     protected $casts = [
         'is_verified' => 'boolean',
-        'predicted_at' => 'datetime',
         'resolved_at' => 'datetime',
-        'score_prediksi' => 'float',
     ];
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'id_users', 'id_users');
     }
 
     public function notifications()
     {
-        return $this->hasMany(Notification::class);
+        return $this->hasMany(Notification::class, 'id_laporans', 'id_laporans');
     }
 }

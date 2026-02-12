@@ -45,25 +45,23 @@
 
     {{-- Menu cepat --}}
     <div class="row g-3 mt-2">
-    <div class="col-md-4">
-        <a href="{{ route('admin.laporan') }}" class="btn btn-primary w-100 py-3">
-            📌 Kelola Laporan
-        </a>
+        <div class="col-md-4">
+            <a href="{{ route('admin.laporan') }}" class="btn btn-primary w-100 py-3">
+                📌 Kelola Laporan
+            </a>
+        </div>
+
+        <div class="col-md-4">
+            <a href="{{ route('admin.users') }}" class="btn btn-outline-primary w-100 py-3">
+                👥 Daftar User
+            </a>
+        </div>
+
+        <div class="col-md-4">
+            <a href="{{ route('admin.training') }}" class="btn btn-outline-primary w-100 py-3">
+                ⬆️ Upload Data Training
+            </a>
+        </div>
     </div>
-
-    <div class="col-md-4">
-        <a href="{{ route('admin.users') }}" class="btn btn-outline-primary w-100 py-3">
-            👥 Daftar User
-        </a>
-    </div>
-
-    <div class="col-md-4">
-       <a href="{{ route('admin.users.create') }}" class="btn btn-outline-primary w-100 py-3">
-    ➕ Tambah User
-</a>
-
-    </div>
-</div>
-
 </div>
 @endsection

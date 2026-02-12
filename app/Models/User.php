@@ -10,6 +10,12 @@ class User extends Authenticatable
 {
     use HasApiTokens, Notifiable;
 
+    protected $table = 'users';
+    protected $primaryKey = 'id_users';
+
+    public $incrementing = true;
+    protected $keyType = 'int';
+
     protected $fillable = [
         'name',
         'email',
@@ -26,15 +32,13 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
     ];
 
-    // 1 user punya banyak laporan
     public function laporans()
     {
-        return $this->hasMany(Laporan::class);
+        return $this->hasMany(Laporan::class, 'id_users', 'id_users');
     }
 
-    // 1 user punya banyak notifikasi
     public function notifications()
     {
-        return $this->hasMany(Notification::class);
+        return $this->hasMany(Notification::class, 'id_users', 'id_users');
     }
 }

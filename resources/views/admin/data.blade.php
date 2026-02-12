@@ -6,7 +6,15 @@
 <div class="container mt-5">
     <h2 class="mb-4">Kelola Laporan</h2>
 
-    <!-- Form Filter -->
+    {{-- Alert --}}
+    @if(session('success'))
+        <div class="alert alert-success">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger">{{ session('error') }}</div>
+    @endif
+
+    {{-- Form Filter --}}
     <form method="GET" action="{{ route('admin.laporan') }}" class="row g-3 mb-4">
         <div class="col-md-2">
             <select name="tahun" class="form-select">
@@ -37,7 +45,6 @@
             </select>
         </div>
 
-        <!-- Filter prioritas -->
         <div class="col-md-3">
             <select name="prioritas" class="form-select">
                 <option value="all">Semua Prioritas</option>
@@ -58,28 +65,45 @@
         </div>
     </form>
 
-    <!-- Analisis -->
+    {{-- Analisis --}}
     <div class="card mb-4">
         <div class="card-header bg-primary text-white">Analisis Laporan</div>
         <div class="card-body">
-            <p><strong>Pelapor terbanyak:</strong>
+            <p class="mb-1"><strong>Pelapor terbanyak:</strong>
                 {{ $analisis['top_pelapor']->keys()->first() ?? '-' }}
                 ({{ $analisis['top_pelapor']->values()->first() ?? 0 }} laporan)
             </p>
 
-            <p><strong>Prioritas terbanyak:</strong>
+            <p class="mb-1"><strong>Prioritas terbanyak:</strong>
                 {{ $analisis['top_prioritas']->keys()->first() ?? '-' }}
                 ({{ $analisis['top_prioritas']->values()->first() ?? 0 }} laporan)
             </p>
 
-            <p><strong>Rata-rata waktu penyelesaian:</strong>
+            <p class="mb-0"><strong>Rata-rata waktu penyelesaian:</strong>
                 {{ $analisis['rata_waktu_selesai'] !== null ? number_format($analisis['rata_waktu_selesai'], 2) : '-' }}
                 hari
             </p>
         </div>
     </div>
 
-    <!-- Tabel Data -->
+    @php
+        $badgePrioritas = function ($p) {
+            $p = strtolower(trim((string) $p));
+            return match ($p) {
+                'sangat krisis' => 'bg-danger',
+                'tinggi'        => 'bg-warning text-dark',
+                'sedang'        => 'bg-orange text-white',
+                'rendah'        => 'bg-success',
+                default         => 'bg-secondary',
+            };
+        };
+    @endphp
+
+    <style>
+      .bg-orange { background-color: #fd7e14 !important; }
+    </style>
+
+    {{-- Tabel Data --}}
     <table class="table table-bordered table-sm align-middle">
         <thead class="table-light text-center">
             <tr>
@@ -91,12 +115,16 @@
                 <th>Tanggal</th>
                 <th>Foto</th>
                 <th>Status</th>
-                <th>Aksi</th>
+                <th style="width:120px;">Aksi</th>
             </tr>
         </thead>
 
         <tbody>
             @forelse($laporans as $i => $laporan)
+            @php
+                $pPred  = $laporan->prioritas_prediksi ?? null;
+                $pFinal = $laporan->prioritas_final ?? null;
+            @endphp
             <tr>
                 <td class="text-center">{{ $i+1 }}</td>
                 <td>{{ $laporan->user->name ?? '-' }}</td>
@@ -105,46 +133,21 @@
                     {{ $laporan->keterangan }}
                 </td>
 
-                @php
-    // Prioritas yang dipakai untuk warna (kalau final ada, pakai final; kalau tidak pakai prediksi)
-    $pPred = $laporan->prioritas_prediksi ?? null;
-    $pFinal = $laporan->prioritas_final ?? null;
+                <td class="text-center">
+                    @if($pPred)
+                        <span class="badge {{ $badgePrioritas($pPred) }}">{{ $pPred }}</span>
+                    @else
+                        <span class="text-muted">-</span>
+                    @endif
+                </td>
 
-    $badgePrioritas = function ($p) {
-        $p = strtolower(trim((string) $p));
-
-        return match ($p) {
-            'sangat krisis' => 'bg-danger',                 // merah
-            'tinggi'        => 'bg-warning text-dark',      // kuning
-            'sedang'        => 'bg-orange text-white',      // oren (nanti kita tambah class)
-            'rendah'        => 'bg-success',                // hijau
-            default         => 'bg-secondary',
-        };
-    };
-@endphp
-
-<td class="text-center">
-    @if($pPred)
-        <span class="badge {{ $badgePrioritas($pPred) }}">
-            {{ $pPred }}
-        </span>
-    @else
-        <span class="text-muted">-</span>
-    @endif
-</td>
-
-<td class="text-center">
-    @if($pFinal)
-        <span class="badge {{ $badgePrioritas($pFinal) }}">
-            {{ $pFinal }}
-        </span>
-    @else
-        <span class="text-muted">-</span>
-    @endif
-</td>
-<style>
-  .bg-orange { background-color: #fd7e14 !important; } /* oren bootstrap-like */
-</style>
+                <td class="text-center">
+                    @if($pFinal)
+                        <span class="badge {{ $badgePrioritas($pFinal) }}">{{ $pFinal }}</span>
+                    @else
+                        <span class="text-muted">-</span>
+                    @endif
+                </td>
 
                 <td class="text-center">{{ $laporan->created_at?->format('d-m-Y') }}</td>
 
@@ -156,9 +159,9 @@
                              height="60"
                              style="object-fit: cover; cursor: pointer;"
                              data-bs-toggle="modal"
-                             data-bs-target="#fotoModal{{ $laporan->id }}">
+                             data-bs-target="#fotoModal{{ $laporan->id_laporans }}">
 
-                        <div class="modal fade" id="fotoModal{{ $laporan->id }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal fade" id="fotoModal{{ $laporan->id_laporans }}" tabindex="-1" aria-hidden="true">
                             <div class="modal-dialog modal-dialog-centered modal-lg">
                                 <div class="modal-content">
                                     <div class="modal-body text-center">
@@ -193,14 +196,14 @@
                         <button type="button"
                                 class="btn btn-sm btn-primary"
                                 data-bs-toggle="modal"
-                                data-bs-target="#statusModal{{ $laporan->id }}">
+                                data-bs-target="#statusModal{{ $laporan->id_laporans }}">
                             Update
                         </button>
 
-                        <div class="modal fade" id="statusModal{{ $laporan->id }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal fade" id="statusModal{{ $laporan->id_laporans }}" tabindex="-1" aria-hidden="true">
                             <div class="modal-dialog">
                                 <div class="modal-content">
-                                    <form action="{{ route('admin.laporan.updateStatus', $laporan->id) }}" method="POST">
+                                    <form action="{{ route('admin.laporan.updateStatus', $laporan->id_laporans) }}" method="POST">
                                         @csrf
                                         @method('PATCH')
 
@@ -251,7 +254,7 @@
             </tr>
             @empty
                 <tr>
-                    <td colspan="9" class="text-center">Tidak ada data</td>
+                    <td colspan="9" class="text-center text-muted">Tidak ada data</td>
                 </tr>
             @endforelse
         </tbody>

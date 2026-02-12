@@ -6,125 +6,127 @@ use App\Mail\LaporanBaru;
 use App\Models\Laporan;
 use App\Models\Notification;
 use App\Models\User;
+use App\Models\DataLatih;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
-use App\Services\PrioritasClassifier;
 use Illuminate\Support\Facades\Log;
-
-
 
 class LaporanController extends Controller
 {
-    // List laporan milik user
     public function index()
     {
-        $laporans = Laporan::where('user_id', Auth::id())->latest()->get();
+        $laporans = Laporan::where('id_users', Auth::id())->latest()->get();
         return view('laporan.index', compact('laporans'));
     }
 
-    // Form create laporan
     public function create()
     {
         return view('laporan.create');
     }
 
-    // Simpan laporan (schema baru)
     public function store(Request $request)
-{
-    $validated = $request->validate([
-        'keterangan' => 'required|string',
-        'lampiran'   => 'nullable|image|mimes:jpeg,png|max:5120',
-    ]);
-
-    // 1) Upload lampiran (opsional)
-    $lampiranPath = null;
-    if ($request->hasFile('lampiran')) {
-        $lampiranPath = $request->file('lampiran')->store('lampiran', 'public');
-    }
-
-    // 2) Prediksi prioritas (Naive Bayes)
-    $prioritasPrediksi = null;
-    $scorePrediksi     = null;
-    $modelVersion      = null;
-    $predictedAt       = null;
-
-    try {
-        /** @var \App\Services\PrioritasClassifier $clf */
-        $clf = app(\App\Services\PrioritasClassifier::class);
-
-        $pred = $clf->predict($validated['keterangan']); // ['label','score','model_version', ...]
-        $prioritasPrediksi = $pred['label'] ?? null;
-        $scorePrediksi     = $pred['score'] ?? null;
-        $modelVersion      = $pred['model_version'] ?? null;
-
-        // kalau berhasil prediksi (punya label), set predicted_at
-        if (!empty($prioritasPrediksi)) {
-            $predictedAt = now();
-        }
-    } catch (\Throwable $e) {
-        \Illuminate\Support\Facades\Log::warning('Prediksi prioritas gagal: ' . $e->getMessage());
-        // biarkan null, laporan tetap tersimpan
-    }
-
-    // 3) Simpan laporan
-    $laporan = Laporan::create([
-        'user_id'           => Auth::id(),
-        'keterangan'        => $validated['keterangan'],
-        'lampiran'          => $lampiranPath,
-        'status'            => 'Dilaporkan',
-
-        // hasil prediksi
-        'prioritas_prediksi'=> $prioritasPrediksi,
-        'score_prediksi'    => $scorePrediksi,
-        'model_version'     => $modelVersion,
-        'predicted_at'      => $predictedAt,
-    ]);
-
-    // 4) Kirim email ke admin (kalau ENV ada)
-    $adminEmails = array_filter(array_map('trim', explode(',', env('ADMIN_EMAILS', ''))));
-    if (!empty($adminEmails)) {
-        try {
-            Mail::to($adminEmails)->send(new LaporanBaru($laporan));
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Kirim email admin gagal: ' . $e->getMessage());
-        }
-    }
-
-    // 5) Buat notifikasi untuk semua admin
-    $adminIds = User::where('role', 'admin')->pluck('id');
-    foreach ($adminIds as $adminId) {
-        Notification::create([
-            'user_id'    => $adminId,
-            'laporan_id' => $laporan->id,
-            'pesan'      => 'Laporan baru dari ' . Auth::user()->name
-                          . ($prioritasPrediksi ? " | Prioritas: {$prioritasPrediksi}" : ''),
-            'is_read'    => false,
+    {
+        $validated = $request->validate([
+            'keterangan' => 'required|string',
+            'lampiran'   => 'nullable|image|mimes:jpeg,png|max:5120',
         ]);
+
+        // Upload lampiran
+        $lampiranPath = null;
+        if ($request->hasFile('lampiran')) {
+            $lampiranPath = $request->file('lampiran')->store('lampiran', 'public');
+        }
+
+        // Prediksi label saja (tanpa evaluasi)
+        $prioritasPrediksi = null;
+        try {
+            $clf = app(\App\Services\PrioritasClassifier::class);
+            $pred = $clf->predict($validated['keterangan']);
+            $prioritasPrediksi = $pred['label'] ?? null;
+        } catch (\Throwable $e) {
+            Log::warning('Prediksi prioritas gagal: ' . $e->getMessage());
+        }
+
+        // ✅ mapping sesuai permintaan: 4-3-2-1
+        $labelToKode = [
+            'Sangat Krisis' => 4,
+            'Tinggi'        => 3,
+            'Sedang'        => 2,
+            'Rendah'        => 1,
+        ];
+
+        $kodePred = ($prioritasPrediksi && isset($labelToKode[$prioritasPrediksi]))
+            ? $labelToKode[$prioritasPrediksi]
+            : null;
+
+        // Simpan laporan (sesuai DB)
+        $laporan = Laporan::create([
+            'id_users'                => Auth::id(),
+            'keterangan'              => $validated['keterangan'],
+            'lampiran'                => $lampiranPath,
+            'status'                  => 'Dilaporkan',
+            'prioritas_prediksi'      => $prioritasPrediksi,
+            'prioritas_prediksi_kode' => $kodePred,
+        ]);
+
+        // Simpan sebagai data uji ke data_latih (menunggu verifikasi admin)
+        try {
+            DataLatih::create([
+                'id_laporans'        => $laporan->id_laporans,
+                'id_users'           => Auth::id(),
+                'teks_laporan'       => $validated['keterangan'],
+                'teks_bersih'        => null,
+                'prediksi_prioritas' => $prioritasPrediksi,
+                'prediksi_kode'      => $kodePred,
+                'label_prioritas'    => null,
+                'label_kode'         => null,
+                'status_verifikasi'  => 'menunggu_verifikasi',
+                'catatan'            => 'laporan_user',
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal simpan data uji ke data_latih: ' . $e->getMessage());
+        }
+
+        // Email admin (optional)
+        $adminEmails = array_filter(array_map('trim', explode(',', env('ADMIN_EMAILS', ''))));
+        if (!empty($adminEmails)) {
+            try {
+                Mail::to($adminEmails)->send(new LaporanBaru($laporan));
+            } catch (\Throwable $e) {
+                Log::warning('Kirim email admin gagal: ' . $e->getMessage());
+            }
+        }
+
+        // Notifikasi admin (sesuai DB notifications)
+        $adminIds = User::where('role', 'admin')->pluck('id_users');
+        foreach ($adminIds as $adminId) {
+            Notification::create([
+                'id_users'    => $adminId,
+                'id_laporans' => $laporan->id_laporans,
+                'pesan'       => 'Laporan baru dari ' . Auth::user()->name
+                    . ($prioritasPrediksi ? " | Prioritas: {$prioritasPrediksi}" : ''),
+                'is_read'     => false,
+            ]);
+        }
+
+        return redirect()->route('laporan.index')->with('success', 'Laporan berhasil dikirim!');
     }
 
-    return redirect()->route('laporan.index')->with('success', 'Laporan berhasil dikirim!');
-}
-
-
-
-    // Detail laporan (route model binding)
     public function show(Laporan $laporan)
     {
         $laporan->load('user');
 
-        // user hanya boleh lihat laporan sendiri, admin boleh lihat semua
-        if (Auth::user()->role !== 'admin' && $laporan->user_id !== Auth::id()) {
+        if (Auth::user()->role !== 'admin' && $laporan->id_users !== Auth::id()) {
             abort(403, 'Anda tidak memiliki akses.');
         }
 
         return view('laporan.show', compact('laporan'));
     }
 
-    // Batalkan laporan (route model binding)
     public function batalkan(Laporan $laporan)
     {
-        if ($laporan->user_id !== Auth::id()) {
+        if ($laporan->id_users !== Auth::id()) {
             return back()->with('error', 'Anda tidak memiliki izin untuk membatalkan laporan ini.');
         }
 
